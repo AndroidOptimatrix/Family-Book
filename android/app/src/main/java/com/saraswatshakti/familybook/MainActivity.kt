@@ -1,4 +1,4 @@
-package com.familybook
+package com.saraswatshakti.familybook;
 
 import android.os.Bundle
 import com.facebook.react.ReactActivity

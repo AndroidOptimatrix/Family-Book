@@ -9,3 +9,6 @@ export const AppThemeGradient = [
 
 
 export const BASEURL = 'https://www.project.optiinfo.com/familybook';
+export const DEMOURL = 'https://demo.saraswatshakti.com';
+
+export const LIVEURL = 'https://familybook.saraswatshakti.com/'

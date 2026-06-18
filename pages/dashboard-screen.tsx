@@ -73,7 +73,7 @@ const DashboardScreen: React.FC = () => {
   const { loading, socialMedia } = useSocialMedia();
 
   const followPlatforms: Platform[] = socialMedia.map((item) => {
-    const platformName = item.plateform.toLowerCase();
+    const platformName = item?.plateform?.toLowerCase() || "";
 
     let IconComponent = Globe;
 
@@ -109,7 +109,7 @@ const DashboardScreen: React.FC = () => {
     }
 
     return {
-      id: item.id.toString(),
+      id: item?.id?.toString(),
       name: item.plateform,
       icon: IconComponent,
       url: item.url || '#', // Use URL from API, fallback to '#'

@@ -20,12 +20,15 @@ import {
     AlertCircle
 } from 'react-native-feather';
 import useMedicalRules from '../hooks/useMedicalRules';
+import { useAuth } from '../context/auth-context';
 
 const MedicalHelpScreen = () => {
     const { loading, rules, error } = useMedicalRules(true);
+    const { userInfo } = useAuth();
 
     const openFormInBrowser = async () => {
-        const url = 'https://www.project.optiinfo.com/familybook/medical-help.html';
+        const clientId = userInfo?.user_id || userInfo?.id || '';
+        const url = `https://www.project.optiinfo.com/familybook/medical-help.html?client_id=${clientId}`;
 
         try {
             await Linking.openURL(url);

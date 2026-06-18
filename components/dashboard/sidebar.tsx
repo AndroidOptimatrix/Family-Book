@@ -7,7 +7,7 @@ import {
   Animated,
   StyleSheet,
 } from 'react-native';
-import { ChevronLeft, ChevronRight, LogOut, Edit2 } from 'react-native-feather';
+import { ChevronLeft, ChevronRight, LogOut, Edit2, Delete } from 'react-native-feather';
 import { MenuItem } from '../../types/dashboard.types';
 import LinearGradient from 'react-native-linear-gradient';
 import { AppThemeGradient } from '../../config/config';
@@ -20,6 +20,7 @@ interface SidebarProps {
   onLogout: () => void;
   menuItems: MenuItem[];
   onEditProfile: () => void;
+  onDeleteAccount: () => void;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({
@@ -29,6 +30,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onLogout,
   menuItems,
   onEditProfile,
+  onDeleteAccount,
 }) => {
   const { userInfo, userPhone } = useAuth();
 
@@ -127,6 +129,16 @@ const Sidebar: React.FC<SidebarProps> = ({
             <LogOut stroke="#EF4444" width={17} height={17} />
           </View>
           <Text style={styles.logoutText}>Logout</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.logoutButton, { backgroundColor: 'rgba(239, 68, 68, 0.1)', marginTop: 10 }]}
+          onPress={onDeleteAccount}
+        >
+          <View style={[styles.menuIconContainer, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
+            <Delete stroke="#EF4444" width={17} height={17} />
+          </View>
+          <Text style={styles.logoutText}>Delete Account</Text>
         </TouchableOpacity>
 
         <View style={styles.versionContainer}>

@@ -6,7 +6,7 @@ export interface MedicalRule {
     id: string;
     rule_gujarati: string;
     rule_english: string;
-    display_order: string;
+    sort_order: string;
     status: 'Active' | 'Inactive';
 }
 
@@ -60,7 +60,7 @@ const useMedicalRules = (autoFetch: boolean = true): UseMedicalRulesReturn => {
             if (firstItem.result === 'success' && Array.isArray(firstItem.data)) {
                 // Sort by display_order if needed (API might already do this)
                 const sortedRules = [...firstItem.data].sort((a, b) => {
-                    return parseInt(a.display_order) - parseInt(b.display_order);
+                    return parseInt(a.sort_order) - parseInt(b.sort_order);
                 });
                 setRules(sortedRules);
             } else {

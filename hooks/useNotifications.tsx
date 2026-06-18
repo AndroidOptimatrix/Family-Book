@@ -165,12 +165,12 @@ const useNotifications = () => {
     }, []);
 
     // --- Notification Action ---
-    const toggleLike = async (notificationId: string) => {
+    const toggleLike = async (notificationId: string): Promise<boolean> => {
         const userId = userInfo?.user_id || userInfo?.id;
 
         if (!userId) {
             console.log('⚠️ No user ID available for toggling like');
-            return;
+            return false;
         }
 
         try {
@@ -182,7 +182,8 @@ const useNotifications = () => {
             const response = await makeApiCall('', params);
             console.log("Like toggled:", response);
 
-            // Update local state after successful like toggle
+            // Sync hook state to match the optimistic update from the screen
+            // so the useEffect sync doesn't cause a blink
             if (response.DATA && response.DATA[0]?.result === 'success') {
                 setNotifications(prev => prev.map(notification => {
                     if (notification.id.toString() === notificationId) {
@@ -198,10 +199,13 @@ const useNotifications = () => {
                     }
                     return notification;
                 }));
+                return true;
             }
+            return false;
 
         } catch (err) {
             console.error("Error toggling like:", err);
+            return false;
         }
     }
 

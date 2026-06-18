@@ -16,6 +16,7 @@ import SupportScreen from './pages/support-screen';
 import 'react-native-gesture-handler';
 import MedicalDonorScreen from './pages/medical-donor-screen';
 import MedicalHelpScreen from './pages/medical-help-screen'
+import DeleteAccountScreen from './pages/delete-account-screen';
 
 // import SupportScreen from './pages/support-screen';
 
@@ -29,9 +30,10 @@ type RootStackParamList = {
   Videos: undefined;
   Events: undefined;
   Profile: undefined;
-  Advertisements: undefined;
-  Help: undefined;
-};
+   Advertisements: undefined;
+   Help: undefined;
+   DeleteAccount: undefined;
+ };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -52,6 +54,7 @@ const DashboardStackNavigator = () => {
       <DashboardStack.Screen name="Support" component={SupportScreen} />
       <DashboardStack.Screen name="MedicalDonor" component={MedicalDonorScreen} />
       <DashboardStack.Screen name="MedicalHelp" component={MedicalHelpScreen} />
+      <DashboardStack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
     </DashboardStack.Navigator>
   );
 };

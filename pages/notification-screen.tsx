@@ -42,6 +42,30 @@ const useImageDimensions = (uri: string) => {
     return dimensions;
 };
 
+// Component for image with dynamic height (must be outside NotificationScreen to avoid hooks-called-conditionally error)
+const DynamicImage = ({ uri }: { uri: string }) => {
+    const dimensions = useImageDimensions(uri);
+
+    if (!dimensions) {
+        return (
+            <View style={[styles.imageContainer, { height: width }]}>
+                <ActivityIndicator size="small" color="#3B82F6" />
+            </View>
+        );
+    }
+
+    const aspectRatio = dimensions.width / dimensions.height;
+    const calculatedHeight = Math.min(width / aspectRatio, width * 1.5);
+
+    return (
+        <Image
+            source={{ uri }}
+            style={[styles.notificationImage, { height: calculatedHeight }]}
+            resizeMode="cover"
+        />
+    );
+};
+
 const NotificationScreen: React.FC = () => {
     const {
         loading,
@@ -60,15 +84,32 @@ const NotificationScreen: React.FC = () => {
     
     // Ref to prevent multiple onEndReached calls
     const onEndReachedCalledDuringMomentum = useRef(true);
+
+    // Ref to track notification IDs with in-flight like/dislike API calls
+    const processingIdsRef = useRef<Set<string>>(new Set());
     
     // State for image viewer
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
 
-    // Update local notifications when the hook notifications change
+    // Update local notifications when the hook notifications change,
+    // but preserve optimistic updates for in-flight toggles
     useEffect(() => {
         if (notifications) {
-            setLocalNotifications(notifications);
+            if (processingIdsRef.current.size > 0) {
+                // Merge: keep local version for in-flight items, use hook version for the rest
+                setLocalNotifications(prev => {
+                    return notifications.map(notif => {
+                        if (processingIdsRef.current.has(notif.id.toString())) {
+                            const localVersion = prev.find(ln => ln.id === notif.id);
+                            return localVersion || notif;
+                        }
+                        return notif;
+                    });
+                });
+            } else {
+                setLocalNotifications(notifications);
+            }
         }
     }, [notifications]);
 
@@ -112,68 +153,67 @@ const NotificationScreen: React.FC = () => {
         setSelectedImage(null);
     };
 
-    // Component for image with dynamic height
-    const DynamicImage = ({ uri }: { uri: string }) => {
-        console.log("image got in notificaotin", uri);
-        const dimensions = useImageDimensions(uri);
-
-        if (!dimensions) {
-            return (
-                <View style={[styles.imageContainer, { height: width }]}>
-                    <ActivityIndicator size="small" color="#3B82F6" />
-                </View>
-            );
-        }
-
-        const aspectRatio = dimensions.width / dimensions.height;
-        const calculatedHeight = Math.min(width / aspectRatio, width * 1.5);
-
-        return (
-            <Image
-                source={{ uri }}
-                style={[styles.notificationImage, { height: calculatedHeight }]}
-                resizeMode="cover"
-            />
-        );
-    };
-
     async function handleNotificationLikeToggle(item: Notification) {
-        const notificationIndex = localNotifications.findIndex(notif => notif.id === item.id);
+        const itemId = item.id.toString();
 
-        if (notificationIndex === -1) return;
+        // Prevent double-taps while a toggle is already in-flight for this item
+        if (processingIdsRef.current.has(itemId)) return;
 
-        // Create a copy of the notification
-        const updatedNotification = { ...localNotifications[notificationIndex] };
+        // Mark this notification as being processed
+        processingIdsRef.current.add(itemId);
 
-        // Toggle the like state locally for immediate UI update
-        const wasLiked = updatedNotification.user_reacted === 'Yes';
-        const currentReactions = parseInt(updatedNotification.total_reaction) || 0;
+        // Save original values for potential revert
+        const originalReacted = item.user_reacted;
+        const originalReactionCount = item.total_reaction;
 
-        // Update local state immediately
-        updatedNotification.user_reacted = wasLiked ? 'No' : 'Yes';
-        updatedNotification.total_reaction = wasLiked
-            ? (currentReactions - 1).toString()
-            : (currentReactions + 1).toString();
-
-        // Update local notifications array
-        const updatedNotifications = [...localNotifications];
-        updatedNotifications[notificationIndex] = updatedNotification;
-        setLocalNotifications(updatedNotifications);
+        // Optimistic update using functional setState (avoids stale closures)
+        setLocalNotifications(prev => prev.map(notif => {
+            if (notif.id.toString() === itemId) {
+                const wasLiked = notif.user_reacted === 'Yes';
+                const currentReactions = parseInt(notif.total_reaction) || 0;
+                return {
+                    ...notif,
+                    user_reacted: wasLiked ? 'No' : 'Yes',
+                    total_reaction: wasLiked
+                        ? Math.max(0, currentReactions - 1).toString()
+                        : (currentReactions + 1).toString(),
+                };
+            }
+            return notif;
+        }));
 
         // Call the API
         try {
-            await toggleLike(item.id.toString());
+            const success = await toggleLike(itemId);
+            if (!success) {
+                // API returned failure, revert to original values
+                setLocalNotifications(prev => prev.map(notif => {
+                    if (notif.id.toString() === itemId) {
+                        return {
+                            ...notif,
+                            user_reacted: originalReacted,
+                            total_reaction: originalReactionCount,
+                        };
+                    }
+                    return notif;
+                }));
+            }
         } catch (error) {
             // If API call fails, revert the local state
             console.error('Failed to toggle like:', error);
-
-            // Revert changes
-            updatedNotification.user_reacted = wasLiked ? 'Yes' : 'No';
-            updatedNotification.total_reaction = currentReactions.toString();
-
-            const revertedNotifications = [...localNotifications];
-            revertedNotifications[notificationIndex] = updatedNotification;
-            setLocalNotifications(revertedNotifications);
+            setLocalNotifications(prev => prev.map(notif => {
+                if (notif.id.toString() === itemId) {
+                    return {
+                        ...notif,
+                        user_reacted: originalReacted,
+                        total_reaction: originalReactionCount,
+                    };
+                }
+                return notif;
+            }));
+        } finally {
+            // Remove from processing set so future useEffect syncs work normally
+            processingIdsRef.current.delete(itemId);
         }
     }
 
@@ -207,7 +247,7 @@ const NotificationScreen: React.FC = () => {
                         </Text>
 
                         {item.description ? (
-                            <Text style={styles.notificationDescription} numberOfLines={2}>
+                            <Text style={styles.notificationDescription}>
                                 {item.description}
                             </Text>
                         ) : null}
@@ -324,6 +364,7 @@ const NotificationScreen: React.FC = () => {
             ) : (
                 <FlatList
                     data={localNotifications}
+                    extraData={localNotifications}
                     renderItem={renderNotificationItem}
                     keyExtractor={(item) => item.id.toString() || `notification-${Math.random()}`}
                     contentContainerStyle={
