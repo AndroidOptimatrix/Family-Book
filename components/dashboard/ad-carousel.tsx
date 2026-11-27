@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,13 +7,16 @@ import {
   StyleSheet,
   Dimensions,
   Animated,
-  ViewToken,
+  FlatList,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { Advertisement } from '../../types/dashboard.types';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 40;
 const CARD_HEIGHT = 250;
+const AUTO_SLIDE_INTERVAL = 4000;
 
 interface AdCarouselProps {
   advertisements: Advertisement[];
@@ -20,73 +24,126 @@ interface AdCarouselProps {
 
 const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isLayoutReady, setIsLayoutReady] = useState(false);
+
+  const flatListRef = useRef<FlatList<Advertisement> | null>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
-  const flatListRef = useRef<any>(null);
 
-  const getItemLayout = useCallback(
-    (data: any, index: number) => ({
-      length: CARD_WIDTH,
-      offset: CARD_WIDTH * index,
-      index,
-    }),
-    []
-  );
+  const currentIndexRef = useRef(0);
+  const isScrollingRef = useRef(false);
 
-  useEffect(() => {
-    if (advertisements.length > 1) {
-      const interval = setInterval(() => {
-        const nextIndex = (currentIndex + 1) % advertisements.length;
-        flatListRef.current?.scrollToOffset({
-          offset: nextIndex * CARD_WIDTH,
-          animated: true,
-        });
-        setCurrentIndex(nextIndex);
-      }, 4000); // Auto-slide every 4 seconds
-
-      return () => clearInterval(interval);
+  // Duplicate advertisements to create a seamless loop.
+  const loopData = useMemo(() => {
+    if (advertisements.length <= 1) {
+      return advertisements;
     }
-  }, [currentIndex, advertisements.length]);
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    if (viewableItems[0]?.index !== undefined) {
-      setCurrentIndex(viewableItems[0].index as number);
-    }
-  }).current;
-
-  const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 50,
-  }).current;
-
-  const handleLayout = useCallback(() => {
-    if (advertisements.length > 0 && flatListRef.current && !isLayoutReady) {
-      requestAnimationFrame(() => {
-        flatListRef.current?.scrollToOffset({
-          offset: 0,
-          animated: false,
-        });
-        setIsLayoutReady(true);
-      });
-    }
-  }, [advertisements.length, isLayoutReady]);
-
-  useEffect(() => {
-    setIsLayoutReady(false);
-    if (advertisements.length > 0) {
-      handleLayout();
-    }
+    return [
+      ...advertisements,
+      ...advertisements,
+      ...advertisements,
+    ];
   }, [advertisements]);
 
-  const renderItem = ({ item }: { item: Advertisement }) => (
-    <View style={styles.imageContainer}>
-      <Image
-        source={{
-          uri: item.image || 'https://images.unsplash.com/photo-1511988617509-a57c8a288659?w=400&h=250&fit=crop'
-        }}
-        style={styles.adImage}
-        resizeMode="contain"
-      />
-    </View>
+  // Start from the middle set.
+  const INITIAL_INDEX =
+    advertisements.length > 1 ? advertisements.length : 0;
+
+  const updateIndex = useCallback(
+    (index: number) => {
+      const total = advertisements.length;
+
+      if (total === 0) return;
+
+      const actualIndex = index % total;
+
+      currentIndexRef.current = actualIndex;
+      setCurrentIndex(actualIndex);
+    },
+    [advertisements.length],
+  );
+
+  // Handle scroll completion and silently reposition when necessary.
+  const handleMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const offsetX = event.nativeEvent.contentOffset.x;
+
+      let index = Math.round(offsetX / CARD_WIDTH);
+
+      const total = advertisements.length;
+
+      if (total <= 1) return;
+
+      // When reaching the third copy, move to the middle copy
+      // without animation. The displayed advertisement remains the same.
+      if (index >= total * 2) {
+        index -= total;
+        flatListRef.current?.scrollToOffset({
+          offset: index * CARD_WIDTH,
+          animated: false,
+        });
+      } else if (index < total) {
+        index += total;
+        flatListRef.current?.scrollToOffset({
+          offset: index * CARD_WIDTH,
+          animated: false,
+        });
+      }
+
+      updateIndex(index);
+      isScrollingRef.current = false;
+    },
+    [advertisements.length, updateIndex],
+  );
+
+  // Automatic forward scrolling.
+  useEffect(() => {
+    if (advertisements.length <= 1) return;
+
+    const interval = setInterval(() => {
+      if (isScrollingRef.current) return;
+
+      isScrollingRef.current = true;
+
+      const nextIndex = currentIndexRef.current + 1;
+
+      flatListRef.current?.scrollToOffset({
+        offset: nextIndex * CARD_WIDTH,
+        animated: true,
+      });
+    }, AUTO_SLIDE_INTERVAL);
+
+    return () => clearInterval(interval);
+  }, [advertisements.length]);
+
+  // Reset carousel when advertisement data changes.
+  useEffect(() => {
+    currentIndexRef.current = 0;
+    setCurrentIndex(0);
+    isScrollingRef.current = false;
+
+    requestAnimationFrame(() => {
+      flatListRef.current?.scrollToOffset({
+        offset: INITIAL_INDEX * CARD_WIDTH,
+        animated: false,
+      });
+    });
+  }, [advertisements, INITIAL_INDEX]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Advertisement }) => (
+      <View style={styles.imageContainer}>
+        <Image
+          source={{
+            uri:
+              item.image ||
+              'https://images.unsplash.com/photo-1511988617509-a57c8a288659?w=400&h=250&fit=crop',
+          }}
+          style={styles.adImage}
+          resizeMode="contain"
+        />
+      </View>
+    ),
+    [],
   );
 
   if (advertisements.length === 0) {
@@ -94,12 +151,17 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
       <View style={styles.staticContainer}>
         <View style={styles.borderedContainer}>
           <Image
-            source={{ uri: 'https://images.unsplash.com/photo-1511988617509-a57c8a288659?w=400&h=250&fit=crop' }}
+            source={{
+              uri: 'https://images.unsplash.com/photo-1511988617509-a57c8a288659?w=400&h=250&fit=crop',
+            }}
             style={styles.adImage}
             resizeMode="contain"
           />
+
           <View style={styles.emptyOverlay}>
-            <Text style={styles.emptyText}>No Advertisements Available</Text>
+            <Text style={styles.emptyText}>
+              No Advertisements Available
+            </Text>
           </View>
         </View>
       </View>
@@ -108,14 +170,14 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
 
   return (
     <View style={styles.staticContainer}>
-      {/* Fixed bordered container */}
       <View style={styles.borderedContainer}>
-        {/* Swipeable images inside */}
         <Animated.FlatList
           ref={flatListRef}
-          data={advertisements}
+          data={loopData}
           renderItem={renderItem}
-          keyExtractor={(item, index) => `${item.image || index.toString()}-${advertisements.length}`}
+          keyExtractor={(item, index) =>
+            `${item.image || 'ad'}-${index}`
+          }
           horizontal
           showsHorizontalScrollIndicator={false}
           pagingEnabled
@@ -123,17 +185,31 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
           snapToAlignment="start"
           decelerationRate="fast"
           scrollEventThrottle={16}
+          initialScrollIndex={INITIAL_INDEX}
+          getItemLayout={(_, index) => ({
+            length: CARD_WIDTH,
+            offset: CARD_WIDTH * index,
+            index,
+          })}
           onScroll={Animated.event(
             [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-            { useNativeDriver: true }
+            { useNativeDriver: true },
           )}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          getItemLayout={getItemLayout}
-          initialNumToRender={advertisements.length}
-          maxToRenderPerBatch={advertisements.length}
+          onMomentumScrollBegin={() => {
+            isScrollingRef.current = true;
+          }}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
+          onScrollBeginDrag={() => {
+            isScrollingRef.current = true;
+          }}
+          onScrollEndDrag={() => {
+            // Momentum callback will handle the final index.
+          }}
           windowSize={5}
+          initialNumToRender={Math.min(loopData.length, 5)}
+          maxToRenderPerBatch={5}
           removeClippedSubviews={false}
+          bounces={false}
         />
       </View>
     </View>
@@ -148,7 +224,7 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
     borderRadius: 20,
-    overflow: 'hidden', // This keeps the swipe inside the border
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(19, 19, 19, 0.08)',
     elevation: 0,
@@ -178,30 +254,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     textAlign: 'center',
     paddingHorizontal: 20,
-  },
-  indicatorsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 16,
-    paddingHorizontal: 20,
-  },
-  indicator: {
-    width: 30,
-    height: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  indicatorDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.2)',
-  },
-  indicatorDotActive: {
-    backgroundColor: '#6366F1',
-    width: 24,
   },
 });
 

@@ -339,6 +339,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
                 throw new Error('Invalid User ID. Please try again.');
             }
 
+            const trimmedName = (name ?? '').trim();
+            if (!trimmedName) {
+                throw new Error('Name is required');   // 🚫 never hits the API
+            }
+
             console.log('📝 Step 1: Completing profile for user_id:', userId, 'with name:', name);
 
             let mobileNumber = userPhone || '';

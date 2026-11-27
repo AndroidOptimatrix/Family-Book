@@ -159,6 +159,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleNameSubmit = async () => {
+
+    
     if (!userName.trim()) {
       Alert.alert('Error', 'Please enter your name');
       return;

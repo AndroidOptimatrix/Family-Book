@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import messaging from '@react-native-firebase/messaging';
+import { useEffect, useRef, useState } from 'react';
+import messaging, { type RemoteMessage } from '@react-native-firebase/messaging';
 import {
   getStoredFCMToken,
   setStoredFCMToken,
@@ -11,8 +11,13 @@ import {
   syncFCMToken
 } from '../utils/fcm-helper';
 
-export const useFCM = () => {
+export const useFCM = (onNotificationOpened?: (remoteMessage: RemoteMessage) => void) => {
   const [fcmToken, setFcmToken] = useState<string | null>(null);
+  const onNotificationOpenedRef = useRef(onNotificationOpened);
+
+  useEffect(() => {
+    onNotificationOpenedRef.current = onNotificationOpened;
+  }, [onNotificationOpened]);
 
   // Wrapper to match existing interface if needed, or just use helper directly
   const getFCMToken = async () => {
@@ -66,9 +71,29 @@ export const useFCM = () => {
       console.log('🔔 Foreground notification received:', remoteMessage);
     });
 
+    const unsubscribeNotificationOpened = messaging().onNotificationOpenedApp(
+      remoteMessage => {
+        console.log('🔔 Notification opened from background:', remoteMessage);
+        onNotificationOpenedRef.current?.(remoteMessage);
+      },
+    );
+
+    messaging()
+      .getInitialNotification()
+      .then(remoteMessage => {
+        if (remoteMessage) {
+          console.log('🔔 App opened from notification:', remoteMessage);
+          onNotificationOpenedRef.current?.(remoteMessage);
+        }
+      })
+      .catch(error => {
+        console.error('Failed to check the initial notification:', error);
+      });
+
     return () => {
       unsubscribeTokenRefresh();
       unsubscribeForeground();
+      unsubscribeNotificationOpened();
     };
   }, []);
 

@@ -3,7 +3,9 @@ import 'react-native-gesture-handler';
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'react-native';
 import {
+  NavigatorScreenParams,
   NavigationContainer,
+  useNavigationContainerRef,
 } from '@react-navigation/native';
 import {
   createNativeStackNavigator,
@@ -25,24 +27,28 @@ import SupportScreen from './pages/support-screen';
 import MedicalDonorScreen from './pages/medical-donor-screen';
 import MedicalHelpScreen from './pages/medical-help-screen';
 import DeleteAccountScreen from './pages/delete-account-screen';
+import { getNotificationDestination } from './utils/notification-routing';
 
-type RootStackParamList = {
-  Splash: undefined;
-  Login: undefined;
-  Dashboard: undefined;
+type DashboardStackParamList = {
+  DashboardMain: undefined;
   Notifications: undefined;
-  Birthdays: undefined;
-  Anniversaries: undefined;
-  Videos: undefined;
   Events: undefined;
+  Videos: undefined;
   Profile: undefined;
   Advertisements: undefined;
-  Help: undefined;
+  Support: undefined;
+  MedicalDonor: undefined;
+  MedicalHelp: undefined;
   DeleteAccount: undefined;
 };
 
+type RootStackParamList = {
+  Login: undefined;
+  Dashboard: NavigatorScreenParams<DashboardStackParamList>;
+};
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
-const DashboardStack = createNativeStackNavigator();
+const DashboardStack = createNativeStackNavigator<DashboardStackParamList>();
 
 const DashboardStackNavigator: React.FC = () => {
   return (
@@ -109,8 +115,41 @@ const AppContent: React.FC = () => {
     requiresRegistration,
   } = useAuth();
 
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const [splashVisible, setSplashVisible] = useState(true);
   const [minSplashTime, setMinSplashTime] = useState(false);
+  const [navigationReady, setNavigationReady] = useState(false);
+  const [notificationDestination, setNotificationDestination] = useState<
+    'Notifications' | 'Advertisements' | null
+  >(null);
+
+  useFCM(remoteMessage => {
+    setNotificationDestination(getNotificationDestination(remoteMessage));
+  });
+
+  useEffect(() => {
+    if (
+      notificationDestination &&
+      navigationReady &&
+      !splashVisible &&
+      !isLoading &&
+      isAuthenticated &&
+      !requiresRegistration
+    ) {
+      navigationRef.navigate('Dashboard', {
+        screen: notificationDestination,
+      });
+      setNotificationDestination(null);
+    }
+  }, [
+    isAuthenticated,
+    isLoading,
+    navigationReady,
+    navigationRef,
+    notificationDestination,
+    requiresRegistration,
+    splashVisible,
+  ]);
 
   // Keep the splash screen visible for at least 2 seconds.
   useEffect(() => {
@@ -174,7 +213,10 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => setNavigationReady(true)}
+    >
       <Stack.Navigator
         screenOptions={{ headerShown: false }}
       >
@@ -198,9 +240,6 @@ const AppContent: React.FC = () => {
 };
 
 const App: React.FC = () => {
-  // Initialize Firebase Cloud Messaging.
-  useFCM();
-
   const handleLoginSuccess = (userInfo: any) => {
     console.log('User logged in:', userInfo);
   };

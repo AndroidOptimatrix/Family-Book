@@ -82,8 +82,8 @@ android {
         applicationId "com.saraswatshakti.familybook"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 22
-        versionName "1.0.22"
+        versionCode 25
+        versionName "1.0.25"
     }
     signingConfigs {
         // debug {
