@@ -13,7 +13,7 @@ import {
 import useMedicalDonors from '../hooks/useMedicalDonors';
 import LinearHeader from '../components/common/header';
 import ImageViewerModal from '../components/common/image-viewer-modal';
-import { BASEURL } from '../config/config';
+import { BASEURL, LIVEURL } from '../config/config';
 
 const MedicalDonorScreen: React.FC = () => {
     const { donors, loading, error } = useMedicalDonors();
@@ -124,10 +124,10 @@ const MedicalDonorScreen: React.FC = () => {
                             {/* Profile Image */}
                             <TouchableOpacity
                                 activeOpacity={0.7}
-                                onPress={() => donor.image && handleImagePress(`${BASEURL}/uploads/medical_donor/${donor.image}`)}
+                                onPress={() => donor.image && handleImagePress(`${LIVEURL}/uploads/medical_donor/${donor.image}`)}
                             >
                                 <Image
-                                    source={{ uri: `${BASEURL}/uploads/medical_donor/${donor.image}` }}
+                                    source={{ uri: `${LIVEURL}/uploads/medical_donor/${donor.image}` }}
                                     style={styles.donorAvatar}
                                 />
                             </TouchableOpacity>

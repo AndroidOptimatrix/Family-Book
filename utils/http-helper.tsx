@@ -59,9 +59,9 @@ export const makeApiCall = async (
 ): Promise<ApiResponse> => {
     const maxRetries = 2;
     const queryString = new URLSearchParams(params).toString();
-    const url = `${DEMO_BASE_URL}?${queryString}`;
+    const url = `${LIVE_BASE_URL}?${queryString}`;
     
-    console.log(`🌐 Making API call to: ${endpoint} (Attempt ${retryCount + 1})`);
+    console.log(`🌐 Making API call to: ${endpoint} ${url} (Attempt ${retryCount + 1})`);
 
     try {
         const controller = new AbortController();

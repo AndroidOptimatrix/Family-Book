@@ -4,6 +4,20 @@ import { useAuth } from '../context/auth-context';
 import { makeApiCall } from '../utils/http-helper';
 import { Notification } from '../types/notification.types';
 
+// helper function to safely get notification ID as string
+const getNotificationId = (
+    notification: Notification | null | undefined
+): string | null => {
+    const id = notification?.id;
+
+    if (id === undefined || id === null || String(id).trim() === '') {
+        return null;
+    }
+
+    return String(id);
+};
+
+
 const useNotifications = () => {
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
@@ -93,24 +107,43 @@ const useNotifications = () => {
                 } else {
                     setHasMore(true);
                 }
-
+                
                 if (pageNum === 1) {
-                    // First page - replace all notifications
-                    setNotifications(notificationItems);
-                    setPage(2); // Set next page to 2
+                    // First page: replace the notification list.
+                    const validItems = notificationItems.filter(
+                        (item: Notification) => getNotificationId(item) !== null
+                    );
+
+                    setNotifications(validItems);
+                    setPage(2);
                 } else {
-                    // Append to existing notifications (avoid duplicates)
+                    // Later pages: remove invalid IDs and duplicate notifications.
                     setNotifications(prev => {
-                        // Create a map of existing notification IDs for quick lookup
-                        const existingIds = new Set(prev.map(n => n.id.toString()));
-                        // Filter out duplicates from new items
-                        const newItems = notificationItems.filter(item => 
-                            !existingIds.has(item.id.toString())
+                        const existingIds = new Set(
+                            prev
+                                .map(item => getNotificationId(item))
+                                .filter((id): id is string => id !== null)
                         );
+
+                        const newItems = notificationItems.filter(
+                            (item: Notification) => {
+                                const id = getNotificationId(item);
+
+                                if (id === null || existingIds.has(id)) {
+                                    return false;
+                                }
+
+                                existingIds.add(id);
+                                return true;
+                            }
+                        );
+
                         return [...prev, ...newItems];
                     });
-                    setPage(prev => prev + 1); // Increment page for next load
+
+                    setPage(prev => prev + 1);
                 }
+
 
                 // Update total count if available from API
                 if (notificationItems[0]?.total_count) {
@@ -186,7 +219,7 @@ const useNotifications = () => {
             // so the useEffect sync doesn't cause a blink
             if (response.DATA && response.DATA[0]?.result === 'success') {
                 setNotifications(prev => prev.map(notification => {
-                    if (notification.id.toString() === notificationId) {
+                    if (getNotificationId(notification) === String(notificationId)) {
                         const newLiked = notification.user_reacted === 'Yes' ? 'No' : 'Yes';
                         const currentCount = parseInt(notification.total_reaction) || 0;
                         const newCount = newLiked === 'Yes' ? currentCount + 1 : Math.max(0, currentCount - 1);
