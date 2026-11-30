@@ -17,6 +17,7 @@ import {
   Bell,
   Calendar,
   Heart,
+  Users,
   Facebook,
   Instagram,
   Youtube,
@@ -51,6 +52,7 @@ type DashboardStackParamList = {
   Profile: undefined;
   Advertisements: undefined;
   Help: undefined;
+  CommitteeMembers: undefined;
 };
 
 const { width } = Dimensions.get('window');
@@ -183,6 +185,13 @@ const DashboardScreen: React.FC = () => {
       gradient: PURPLE_50,
       screen: 'MedicalHelp',
     },
+    {
+      id: '10',
+      title: 'Committee Members',
+      icon: Users,
+      gradient: BLUE_50,
+      screen: 'CommitteeMembers',
+    },
   ];
 
   const gridItems: GridItemType[] = [
@@ -202,6 +211,15 @@ const DashboardScreen: React.FC = () => {
       icon: PlusCircle,
       gradient: BLUE_50,
       screen: 'MedicalDonor',
+      icon_bg: ['#accdffff', '#0048e4ff']
+    },
+    {
+      id: '5',
+      title: 'Committee Members',
+      gujTitle: 'સમિતિના સભ્યો',
+      icon: Users,
+      gradient: BLUE_50,
+      screen: 'CommitteeMembers',
       icon_bg: ['#accdffff', '#0048e4ff']
     },
   ];

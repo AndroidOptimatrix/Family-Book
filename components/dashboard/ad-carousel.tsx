@@ -17,6 +17,7 @@ const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 40;
 const CARD_HEIGHT = 250;
 const AUTO_SLIDE_INTERVAL = 4000;
+const DUPLICATE_COUNT = 5;
 
 interface AdCarouselProps {
   advertisements: Advertisement[];
@@ -25,86 +26,112 @@ interface AdCarouselProps {
 const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const flatListRef = useRef<FlatList<Advertisement> | null>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const flatListRef = useRef<FlatList<Advertisement>>(null);
 
-  const currentIndexRef = useRef(0);
-  const isScrollingRef = useRef(false);
+  // Actual position inside the duplicated FlatList data.
+  const actualIndexRef = useRef(0);
 
-  // Duplicate advertisements to create a seamless loop.
+  const isUserDraggingRef = useRef(false);
+  const isAutoScrollingRef = useRef(false);
+
+  const total = advertisements.length;
+
+  // Create 5 copies for a larger continuous scrolling buffer.
   const loopData = useMemo(() => {
-    if (advertisements.length <= 1) {
+    if (total <= 1) {
       return advertisements;
     }
 
-    return [
-      ...advertisements,
-      ...advertisements,
-      ...advertisements,
-    ];
-  }, [advertisements]);
+    return Array.from(
+      { length: DUPLICATE_COUNT },
+      () => advertisements,
+    ).flat();
+  }, [advertisements, total]);
 
-  // Start from the middle set.
-  const INITIAL_INDEX =
-    advertisements.length > 1 ? advertisements.length : 0;
+  // Start at the third copy (middle).
+  const initialIndex = total > 1 ? total * 2 : 0;
 
-  const updateIndex = useCallback(
+  // Update the visible advertisement index.
+  const updateCurrentIndex = useCallback(
     (index: number) => {
-      const total = advertisements.length;
-
       if (total === 0) return;
 
-      const actualIndex = index % total;
+      const normalizedIndex = ((index % total) + total) % total;
 
-      currentIndexRef.current = actualIndex;
-      setCurrentIndex(actualIndex);
+      setCurrentIndex(normalizedIndex);
     },
-    [advertisements.length],
+    [total],
   );
 
-  // Handle scroll completion and silently reposition when necessary.
-  const handleMomentumScrollEnd = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const offsetX = event.nativeEvent.contentOffset.x;
+  // Keep the scroll position inside the middle copies.
+  // Repositioning is immediate and does not animate backwards.
+  const normalizeScrollPosition = useCallback(
+    (index: number) => {
+      if (total <= 1) return index;
 
-      let index = Math.round(offsetX / CARD_WIDTH);
+      let newIndex = index;
 
-      const total = advertisements.length;
+      if (newIndex >= total * 4) {
+        newIndex -= total * 2;
+      } else if (newIndex < total) {
+        newIndex += total * 2;
+      }
 
-      if (total <= 1) return;
+      if (newIndex !== index) {
+        actualIndexRef.current = newIndex;
 
-      // When reaching the third copy, move to the middle copy
-      // without animation. The displayed advertisement remains the same.
-      if (index >= total * 2) {
-        index -= total;
         flatListRef.current?.scrollToOffset({
-          offset: index * CARD_WIDTH,
-          animated: false,
-        });
-      } else if (index < total) {
-        index += total;
-        flatListRef.current?.scrollToOffset({
-          offset: index * CARD_WIDTH,
+          offset: newIndex * CARD_WIDTH,
           animated: false,
         });
       }
 
-      updateIndex(index);
-      isScrollingRef.current = false;
+      return newIndex;
     },
-    [advertisements.length, updateIndex],
+    [total],
+  );
+
+  // Handle completed scrolling (automatic and manual).
+  const handleMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (total <= 1) {
+        isAutoScrollingRef.current = false;
+        isUserDraggingRef.current = false;
+        return;
+      }
+
+      const offsetX = event.nativeEvent.contentOffset.x;
+
+      const index = Math.round(offsetX / CARD_WIDTH);
+
+      // Normalize only near the outer copies.
+      const finalIndex = normalizeScrollPosition(index);
+
+      actualIndexRef.current = finalIndex;
+
+      updateCurrentIndex(finalIndex);
+
+      isAutoScrollingRef.current = false;
+      isUserDraggingRef.current = false;
+    },
+    [total, normalizeScrollPosition, updateCurrentIndex],
   );
 
   // Automatic forward scrolling.
   useEffect(() => {
-    if (advertisements.length <= 1) return;
+    if (total <= 1) return;
 
     const interval = setInterval(() => {
-      if (isScrollingRef.current) return;
+      if (isUserDraggingRef.current || isAutoScrollingRef.current) {
+        return;
+      }
 
-      isScrollingRef.current = true;
+      isAutoScrollingRef.current = true;
 
-      const nextIndex = currentIndexRef.current + 1;
+      const nextIndex = actualIndexRef.current + 1;
+
+      // Update actual position immediately.
+      actualIndexRef.current = nextIndex;
 
       flatListRef.current?.scrollToOffset({
         offset: nextIndex * CARD_WIDTH,
@@ -113,21 +140,26 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
     }, AUTO_SLIDE_INTERVAL);
 
     return () => clearInterval(interval);
-  }, [advertisements.length]);
+  }, [total]);
 
-  // Reset carousel when advertisement data changes.
+  // Initialize or reset when advertisements change.
   useEffect(() => {
-    currentIndexRef.current = 0;
-    setCurrentIndex(0);
-    isScrollingRef.current = false;
+    actualIndexRef.current = initialIndex;
 
-    requestAnimationFrame(() => {
+    setCurrentIndex(0);
+
+    isAutoScrollingRef.current = false;
+    isUserDraggingRef.current = false;
+
+    const frame = requestAnimationFrame(() => {
       flatListRef.current?.scrollToOffset({
-        offset: INITIAL_INDEX * CARD_WIDTH,
+        offset: initialIndex * CARD_WIDTH,
         animated: false,
       });
     });
-  }, [advertisements, INITIAL_INDEX]);
+
+    return () => cancelAnimationFrame(frame);
+  }, [advertisements, initialIndex]);
 
   const renderItem = useCallback(
     ({ item }: { item: Advertisement }) => (
@@ -146,7 +178,7 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
     [],
   );
 
-  if (advertisements.length === 0) {
+  if (total === 0) {
     return (
       <View style={styles.staticContainer}>
         <View style={styles.borderedContainer}>
@@ -185,31 +217,37 @@ const AdCarousel: React.FC<AdCarouselProps> = ({ advertisements }) => {
           snapToAlignment="start"
           decelerationRate="fast"
           scrollEventThrottle={16}
-          initialScrollIndex={INITIAL_INDEX}
+          initialScrollIndex={initialIndex}
           getItemLayout={(_, index) => ({
             length: CARD_WIDTH,
             offset: CARD_WIDTH * index,
             index,
           })}
-          onScroll={Animated.event(
-            [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-            { useNativeDriver: true },
-          )}
-          onMomentumScrollBegin={() => {
-            isScrollingRef.current = true;
-          }}
           onMomentumScrollEnd={handleMomentumScrollEnd}
           onScrollBeginDrag={() => {
-            isScrollingRef.current = true;
+            isUserDraggingRef.current = true;
+            isAutoScrollingRef.current = false;
           }}
-          onScrollEndDrag={() => {
-            // Momentum callback will handle the final index.
+          onScrollEndDrag={(event) => {
+            // Keep the actual position updated during manual swiping.
+            const index = Math.round(
+              event.nativeEvent.contentOffset.x / CARD_WIDTH,
+            );
+
+            actualIndexRef.current = index;
           }}
-          windowSize={5}
-          initialNumToRender={Math.min(loopData.length, 5)}
-          maxToRenderPerBatch={5}
+          onScrollToIndexFailed={(info) => {
+            flatListRef.current?.scrollToOffset({
+              offset: info.index * CARD_WIDTH,
+              animated: false,
+            });
+          }}
+          windowSize={7}
+          initialNumToRender={Math.min(loopData.length, 7)}
+          maxToRenderPerBatch={7}
           removeClippedSubviews={false}
           bounces={false}
+          overScrollMode="never"
         />
       </View>
     </View>

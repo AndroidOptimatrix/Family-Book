@@ -25,6 +25,7 @@ import VideoScreen from './pages/videos-screen';
 import ProfileScreen from './pages/profile-screen';
 import SupportScreen from './pages/support-screen';
 import MedicalDonorScreen from './pages/medical-donor-screen';
+import CommitteeMemberScreen from './pages/committee-member-screen';
 import MedicalHelpScreen from './pages/medical-help-screen';
 import DeleteAccountScreen from './pages/delete-account-screen';
 import { getNotificationDestination } from './utils/notification-routing';
@@ -38,6 +39,7 @@ type DashboardStackParamList = {
   Advertisements: undefined;
   Support: undefined;
   MedicalDonor: undefined;
+  CommitteeMembers: undefined;
   MedicalHelp: undefined;
   DeleteAccount: undefined;
 };
@@ -93,6 +95,11 @@ const DashboardStackNavigator: React.FC = () => {
       <DashboardStack.Screen
         name="MedicalDonor"
         component={MedicalDonorScreen}
+      />
+
+      <DashboardStack.Screen
+        name="CommitteeMembers"
+        component={CommitteeMemberScreen}
       />
 
       <DashboardStack.Screen
